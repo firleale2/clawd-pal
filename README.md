@@ -27,7 +27,7 @@ claude plugin install clawd-pal --marketplace firleale2/clawd-pal
 
 - **While Claude works** he thinks, runs commands, edits, reads, searches with a magnifying glass, surfs the web, types replies on a typewriter, conducts the subagents, and jumps on a suitcase when the conversation is compacted.
 - **While he waits** he has 25 things to do, and falls asleep when it's quiet. If Claude's last words were a question he holds up a sign, and gets sad if you leave him on read.
-- **With you:** rub the mouse over his head to pet him, or click him. Lift him as high as you like: he has an umbrella. Or steal his hat and see what happens.
+- **With you:** rub the mouse over his head to pet him, or click him. Carry him anywhere in the chat: he has an umbrella, and he stays where you put him down. Or steal his hat and see what happens.
 - **Right-click him**, or type `/clawd`, for his wardrobe: 21 hats, 11 accessories, 12 outfits and four sizes.
 
 ## Privacy

@@ -1,5 +1,5 @@
 import type { Closet, Doing, News } from '../types'
-import { arc, at, begin, box, C, clamp, ease, GROUND, hash, layer, MINI_WIDE, mix, pen, pick, random, wave, WIDE } from './art'
+import { arc, at, begin, box, C, clamp, ease, GROUND, hash, layer, MINI_WIDE, MOST_MINIS, mix, pen, pick, random, wave, WIDE } from './art'
 import type { Layer } from './art'
 import { Actor, drawBits, steady } from './cast'
 import type { Bit } from './cast'
@@ -16,7 +16,7 @@ type Mind = {
   react?: { kind: string; t: number } | undefined
   chase?: { step: 'shock' | 'stalk' | 'crouch' | 'jump' | 'land' | 'stomp' | 'plead' | 'sulk' | 'proud' | 'catch' | 'fetch'; t: number; tries: number; rounds: number; v: number } | undefined
   carried?: { t: number } | undefined
-  falling?: { v: number; from: number; by: number; t?: number } | undefined
+  falling?: { v: number; from: number; by: number; t?: number; isMoved?: boolean } | undefined
   pets: number
   clicks: number[]
   /** For a mini: what it is up to, and how it went. */
@@ -37,6 +37,10 @@ const REACH = 52
 const REACTS: Readonly<Record<string, number>> = { wave: 56, giggle: 44, kiss: 60, boing: 36, poke: 50, dizzy: 110, faint: 130, oops: 64, praise: 100, rocket: 130, passed: 70, back: 90, missed: 130, boop: 54, dusts: 46, wake: 40 }
 /** Those that never keep him from his work for long. */
 const PASSING = /^(oops|rocket|passed)$/
+
+/** How close to the ends of the message box his stage may come, in pixels. */
+const EDGE = 12
+export type Reach = { left: number; right: number; boxLeft: number; boxRight: number; words: number }
 
 /** Everything on his bit of the message box, one frame after another. Knows nothing of Claude Code or of the screen. */
 export class Stage implements Set {
@@ -61,15 +65,59 @@ export class Stage implements Set {
   private quiet = 0
   private pointer: { x: number; y: number; isIn: boolean; still: number } = { x: 0, y: 0, isIn: false, still: 0 }
   private grab: { who: Actor; m: Mind; what: 'hat' | 'body'; dx: number; dy: number; x: number; y: number; moved: number; button: string } | undefined
-  private closet: Closet = { outfit: null, minis: 'mixed', size: 1, favourites: [] }
+  private closet: Closet = { outfit: null, minis: 'mixed', size: 1, favourites: [], spot: 0 }
   private awayAt: number | undefined
   room = 0
   onWardrobe: () => void = () => undefined
+  onSpot: (spot: number) => void = () => undefined
+  /** Where the chat and the message box begin and end, counted from his usual corner. Without it there is just the stage. */
+  private reach: Reach | undefined
+  /** How far his whole stage has moved from there, in whole pixels, and that as a part of how far it can go. */
+  base = 0
+  private spot = 0
+  private heardSpot: number | undefined
   hour = new Date().getHours()
 
   get hasMinis(): boolean { return this.minis.length > 0 }
   get mood(): number { return this.doing.mood }
-  get left(): number { return -this.room * MINI_WIDE }
+  /** The edges of the chat, and of the box he stands on, from where his stage is now. */
+  get left(): number { return (this.reach?.left ?? -this.room * MINI_WIDE) - this.base }
+  get right(): number { return (this.reach?.right ?? WIDE) - this.base }
+  private get boxLeft(): number { return (this.reach?.boxLeft ?? -this.room * MINI_WIDE) - this.base }
+  private get boxRight(): number { return (this.reach?.boxRight ?? WIDE) - this.base }
+  private get furthest(): number { return this.reach === undefined ? 0 : Math.min(0, Math.ceil(this.reach.boxLeft + EDGE)) }
+  /** Where minis can sit: to his left as long as there is room, then to his right. */
+  private get seats(): number[] {
+    if (this.reach === undefined) return Array.from({ length: this.room }, (_, i) => -24 - i * MINI_WIDE)
+    // At the left end the app has words of its own, which only he himself may cover.
+    const lefts = Math.max(0, Math.floor((-this.boxLeft - this.reach.words) / MINI_WIDE))
+    const rights = Math.max(0, Math.floor((this.boxRight - WIDE - EDGE) / MINI_WIDE))
+    return [...Array.from({ length: lefts }, (_, i) => -24 - i * MINI_WIDE), ...Array.from({ length: rights }, (_, i) => WIDE + 26 + i * MINI_WIDE)].slice(0, MOST_MINIS)
+  }
+  /** The chat got another width. He stays at the same part of it. */
+  fits(reach: Reach): void {
+    this.reach = reach
+    this.base = Math.round(this.spot * this.furthest) + 0
+    this.reseat()
+  }
+  private reseat(): void {
+    const { seats } = this
+    this.minis = this.minis.filter((_, i) => i < seats.length)
+    this.minis.forEach(({ a }, i) => { a.home = seats[i] ?? a.home })
+  }
+  /** His stage moves to somewhere else, and everyone on it stays where they are on the screen until they walk over. */
+  private moves(to: number): void {
+    const base = Math.round(clamp(to, this.furthest, 0)) + 0
+    const by = this.base - base
+    this.base = base
+    this.spot = this.furthest === 0 ? this.spot : base / this.furthest
+    if (by === 0) return
+    for (const a of [this.him, ...this.minis.map(one => one.a)]) a.shift(by)
+    for (const b of this.bits) b.x += by
+    this.pointer.x += by
+    if (this.grab !== undefined) this.grab.x += by
+    this.reseat()
+  }
   get isAsleep(): boolean { return this.scene === 'idle' && this.quiet > (this.hour >= 23 || this.hour < 6 ? SLEEPS_AFTER / 3 : SLEEPS_AFTER) && this.mind.chase === undefined && this.mind.carried === undefined && this.mind.falling === undefined }
 
   emit(kind: string, x: number, y: number, ink: string, more: { vx?: number; vy?: number; g?: number; life?: number } = {}): void {
@@ -93,6 +141,12 @@ export class Stage implements Set {
 
   hear(doing: Doing, closet: Closet, room: number): void {
     this.doing = doing; this.closet = closet; this.room = room
+    // Only a place that is news counts: he may have been moved again since this was sent.
+    if (closet.spot !== this.heardSpot) {
+      const isFirst = this.heardSpot === undefined
+      this.heardSpot = closet.spot
+      if (Math.abs(closet.spot - this.spot) > 0.001) { this.spot = closet.spot; if (isFirst) { this.base = Math.round(this.spot * this.furthest) + 0 } else this.moves(this.spot * this.furthest) }
+    }
     // What happened before he was here is old news.
     if (this.isNew) { this.isNew = false; this.seen = Math.max(0, ...doing.news.map(({ id }) => id)); this.enter() }
     for (const one of doing.news) if (one.id > this.seen) { this.seen = one.id; this.react(one) }
@@ -100,14 +154,15 @@ export class Stage implements Set {
     const cut = new Map(doing.cut.map(({ id, how }) => [id, how]))
     doing.helpers.forEach(id => {
       const there = this.minis.find(({ m }) => m.id === id)
-      if (there !== undefined) { if (there.m.part !== 'comes' && there.m.part !== 'works') { there.m.part = 'works'; there.m.partAt = there.a.t } } else if (this.minis.length < Math.min(room, 5)) {
-        const seats = this.minis.map(({ a }) => a.home)
-        const home = Array.from({ length: room }, (_, i) => -24 - i * MINI_WIDE).find(x => !seats.includes(x))
+      if (there !== undefined) { if (there.m.part !== 'comes' && there.m.part !== 'works') { there.m.part = 'works'; there.m.partAt = there.a.t } } else {
+        const taken = this.minis.map(({ a }) => a.home)
+        const home = this.seats.slice(0, MOST_MINIS).find(x => !taken.includes(x))
         if (home !== undefined) { const a = new Actor(home, 0.6, home, `mini-${id}`); a.pose.up = -60; this.minis.push({ a, m: newMind(id) }) }
       }
     })
     for (const { a, m } of this.minis) if (!doing.helpers.includes(m.id) && (m.part === 'comes' || m.part === 'works')) { m.part = cut.get(m.id) ?? 'done'; m.partAt = a.t }
-    this.minis = this.minis.filter(({ a }) => a.home > this.left)
+    const { seats } = this
+    this.minis = this.minis.filter(({ a }) => seats.includes(a.home))
   }
   private enter(): void { this.him.pose.up = -56; this.mind.react = { kind: 'back', t: 0 } }
   private react({ kind }: News): void {
@@ -149,7 +204,7 @@ export class Stage implements Set {
       if (grab === undefined) return
       if (grab.moved < 5) return this.click(grab.who, grab.m, grab.what === 'hat' ? 'hat' : (grab.who.hit(e.x, e.y) ?? 'body'))
       if (grab.what === 'hat' && grab.who.hat.mode === 'held') { grab.who.hat.mode = 'air'; grab.who.hat.vx = clamp(grab.who.hat.vx, -3, 3); grab.who.hat.vy = 0; if (grab.m.chase !== undefined) this.step(grab.m, 'catch') }
-      if (grab.what === 'body' && grab.m.carried !== undefined) { grab.m.carried = undefined; grab.m.falling = { v: 0, from: grab.who.pose.up, by: clamp(grab.who.drift, -4, 4) } }
+      if (grab.what === 'body' && grab.m.carried !== undefined) { grab.m.carried = undefined; grab.m.falling = { v: 0, from: grab.who.pose.up, by: clamp(grab.who.drift, -4, 4), isMoved: true } }
       return
     }
     if (grab !== undefined) {
@@ -212,7 +267,7 @@ export class Stage implements Set {
     const isMine = (): boolean => hat.mode === 'held'
     const high = (GROUND - hat.y) / k
     const dx = hat.x - a.x
-    const room = (x: number): number => clamp(x, this.left + 36 * k, WIDE - 36 * k)
+    const room = (x: number): number => clamp(x, this.boxLeft + 36 * k, this.boxRight - 36 * k)
     const seeks = (): void => { a.want.lookX = clamp(dx / 7 / k, -4.5, 4.5); a.want.turn = clamp(dx / 5 / k, -6, 6); a.want.lookY = clamp((36 - high) / 8, -3.5, 3) }
     const cross = (by = 1): void => { a.want.brow = by; a.want.blush = 0.75; a.puff = 1; a.mouth = 'pout' }
     const grabs = (): void => { const s = wave(t, 9) * 3; a.hand('r', 17 + clamp(dx / k / 3, -6, 9), -49 + s); a.hand('l', -17 + clamp(dx / k / 3, -9, 6), -49 - s) }
@@ -296,14 +351,14 @@ export class Stage implements Set {
   private hats(a: Actor): void {
     const { hat } = a
     if (hat.mode === 'held' && this.grab?.who === a) {
-      const [x, y] = [clamp(this.pointer.x + this.grab.dx, this.left + 27 * a.k, WIDE - 27 * a.k), clamp(this.pointer.y + this.grab.dy, GROUND - 78 * a.k, GROUND - 2)]
+      const [x, y] = [clamp(this.pointer.x + this.grab.dx, this.boxLeft + 27 * a.k, this.boxRight - 27 * a.k), clamp(this.pointer.y + this.grab.dy, GROUND - 78 * a.k, GROUND - 2)]
       const nx = mix(hat.x, x, 0.85)
       hat.vx = mix(hat.vx, nx - hat.x, 0.5); hat.x = nx; hat.y = mix(hat.y, y, 0.85); hat.tilt = clamp(-hat.vx * 1.2, -8, 8)
     } else if (hat.mode === 'held') hat.mode = 'air'
     if (hat.mode === 'air') {
       // It sails down, from side to side.
       hat.vy = Math.min(2.1, hat.vy + 0.16); hat.vx *= 0.96
-      hat.x = clamp(hat.x + hat.vx + (hat.vy > 0.8 ? wave(this.t, 34) * 0.8 : 0), this.left + 27 * a.k, WIDE - 27 * a.k); hat.y += hat.vy; hat.tilt = wave(this.t, 34) * 5
+      hat.x = clamp(hat.x + hat.vx + (hat.vy > 0.8 ? wave(this.t, 34) * 0.8 : 0), this.boxLeft + 27 * a.k, this.boxRight - 27 * a.k); hat.y += hat.vy; hat.tilt = wave(this.t, 34) * 5
       if (hat.y >= GROUND) { hat.y = GROUND; hat.mode = 'down'; hat.tilt = 0; hat.vx = 0; for (const s of [-1, 1]) this.emit('puff', hat.x + s * 14 * a.k, GROUND - 3, C.page, { vx: s * 0.5, vy: -0.2, life: 10 }) }
     }
   }
@@ -312,9 +367,9 @@ export class Stage implements Set {
     const { grab } = this
     const c = m.carried
     if (c === undefined) return
-    if (grab?.who !== a) { m.carried = undefined; m.falling = { v: 0, from: a.pose.up, by: 0 }; return }
+    if (grab?.who !== a) { m.carried = undefined; m.falling = { v: 0, from: a.pose.up, by: 0, isMoved: true }; return }
     c.t += 1
-    const x = clamp(this.pointer.x + grab.dx, this.left + 38 * a.k, WIDE - 38 * a.k)
+    const x = clamp(this.pointer.x + grab.dx, this.left + 38 * a.k, this.right - 38 * a.k)
     // All the way up, but with his hat still on the screen.
     const up = clamp(GROUND - this.pointer.y - grab.dy, 0, Math.max(24, GROUND + this.sky - 104 * a.k)) / a.k
     a.drift = mix(a.drift, x - a.x, 0.4); a.x = mix(a.x, x, 0.8)
@@ -327,7 +382,9 @@ export class Stage implements Set {
     if (f === undefined) return
     f.v += GRAVITY
     const up = a.pose.up - f.v
-    a.x = clamp(a.x + f.by, this.left + 38 * a.k, WIDE - 38 * a.k)
+    // Beside the message box there is nothing to stand on, so he steers for it.
+    const safe = clamp(a.x + f.by, this.boxLeft + 38 * a.k, this.boxRight - 38 * a.k)
+    a.x = mix(a.x + f.by, safe, up < 24 ? 0.5 : 0.09)
     a.want.big = 2; a.mouth = 'oh'; a.hand('both', 25, -46); a.want.tall = 1.12
     // From high up, he has an umbrella with him.
     if (f.from > FAR_UP) {
@@ -343,6 +400,8 @@ export class Stage implements Set {
     if (m.chase?.step === 'proud') { a.mouth = 'grin'; a.eyes = 'happy'; a.hand('both', 15, -44) }
     a.want.up = up; a.pose.up = up
     if (up > 0) return
+    // This is where he lives now.
+    if (a === this.him && m.chase === undefined && this.reach !== undefined && f.isMoved === true) { this.moves(this.base + a.x - 64); this.onSpot(this.spot) }
     a.want.up = a.pose.up = 0; a.pose.tall = 0.62; a.pose.wide = 1.3; a.fall = 0; m.falling = undefined
     if (f.from > FAR_UP) { a.pose.tall = 0.8; a.pose.wide = 1.15; if (m.chase === undefined) m.react = { kind: 'wave', t: 0 }; this.emit('puff', a.x + 24 * a.k, GROUND - 4, C.white, { vx: 0.5, vy: -0.3, life: 14 }); return }
     for (const s of [-1, 1]) { this.emit('puff', a.x + s * 24 * a.k, GROUND - 4, C.page, { vx: s, vy: -0.3, life: 14 }); this.emit('puff', a.x + s * 16 * a.k, GROUND - 3, C.white, { vx: s * 0.6, vy: -0.6, life: 12 }) }
@@ -429,7 +488,7 @@ export class Stage implements Set {
     const { minis, outfit } = this.closet
     a.look = minis === 'none' ? {} : minis === 'match' ? lookFrom(outfit ?? seasonal(new Date())) : { hat: MINI_HATS[Math.abs(m.id) % MINI_HATS.length] ?? 'beanie' }
     if (m.part === 'comes') { a.ready('comes'); a.want.up = t < 14 ? -40 + ease(t, 0, 10) * 52 : arc(t, 0, 28) * 12; if (t > 14) { a.eyes = 'happy'; a.mouth = 'grin'; a.hand('r', 28, -44 + wave(t, 10) * 4) } if (t > 46) { m.part = 'works'; m.partAt = a.t } return true }
-    const desk = (state: 'on' | 'bad' | 'off', down = 0): void => { a.front.push(() => at(a.home + 17, GROUND + down, 0.92, () => laptop(a.t + seat * 23, m.id, state))) }
+    const desk = (state: 'on' | 'bad' | 'off', down = 0): void => { if (Math.abs(a.x - a.home) < 16) a.front.push(() => at(a.home + 17, GROUND + down, 0.92, () => laptop(a.t + seat * 23, m.id, state))) }
     if (m.part === 'works') {
       a.ready('works')
       a.go(a.home - 6, 1.4)
@@ -524,15 +583,15 @@ export class Stage implements Set {
 
   /** The whole picture, `p` of the way from the last step to this one. */
   draw(p = 1): Layer[] {
-    begin(this.left, this.sky)
+    begin(this.left, this.sky, this.right)
     const { shell } = this.doing
     // What still runs in the background only shows where nothing else stands.
-    if (shell !== 'none' && this.set === '' && this.scene !== 'search') at(114, GROUND, 0.9, () => layer('washer', () => washer(shell, this.t)))
+    if (shell !== 'none' && this.mind.carried === undefined && this.mind.falling === undefined && this.set === '' && this.scene !== 'search') at(114, GROUND, 0.9, () => layer('washer', () => washer(shell, this.t)))
     for (const { a } of this.minis) a.between(p, () => a.draw())
     this.him.between(p, () => this.him.draw())
     layer('bits', () => drawBits(this.bits, p))
 
-    return pen.layers.filter(({ parts }) => parts.length > 0)
+    return pen.layers.filter(({ parts }) => parts.length > 0).map(one => ({ ...one, x: one.x + this.base }))
   }
   /** One picture that stands for what goes on, for anyone who wants less motion. */
   still(): Layer[] { for (let i = 0; i < 50; i++) this.tick(); this.bits = []; return this.draw() }

@@ -4,9 +4,9 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Act, Doing, News } from '../types'
 import { actForTool, cheerFor, FOLLOWED, isKind, isQuestion } from './acts'
-import { clamp, GROUND, MINI_WIDE, MOST_MINIS, WIDE } from './art'
+import { clamp, GROUND, WIDE } from './art'
 import { PER_COLUMN, PER_ROW } from './size'
-import { closetNow, fetchCloset, hangWardrobe, openWardrobe } from './wardrobe'
+import { closetNow, fetchCloset, hangWardrobe, openWardrobe, settleAt } from './wardrobe'
 
 const START: Doing = { act: 'idle', helpers: [], cut: [], shell: 'none', news: [], mood: 0 }
 const state = atom({ plugin: 'clawd-pal', key: 'doing' } as const, START)
@@ -287,6 +287,8 @@ export const register: Register = on => {
   hangWardrobe(on)
   on('ui.message', ($, e, next) => {
     if (JSON.stringify(e.data) === '{"wardrobe":true}') void openWardrobe($).catch(() => undefined)
+    const { spot } = Object(e.data) as { spot?: unknown }
+    if (typeof spot === 'number') void settleAt($, spot).catch(() => undefined)
 
     return next(e)
   })
@@ -305,17 +307,18 @@ export const register: Register = on => {
     const wears = await closetNow($)
     const doing = await read($, state)
     const [across, down] = [wears.size / PER_COLUMN, wears.size / PER_ROW]
-    // The left end of the message box is kept free, where the app has words of its own.
-    const free = e.props.floatColumns - 2 * e.props.maxColumns - 35 - WIDE * across
-    const room = clamp(Math.floor(free / (MINI_WIDE * across)), 0, MOST_MINIS)
+    // All of the chat is his to be carried around in, as columns from his usual corner, three from the right end of the message box.
+    const { floatColumns, maxColumns } = e.props
+    const toRight = maxColumns + 3
+    const reach = { left: WIDE - (floatColumns - toRight) / across, right: WIDE + toRight / across, boxLeft: WIDE - (floatColumns - toRight - maxColumns) / across, boxRight: WIDE + 3 / across, words: 29 / across }
     // He can be lifted as high as the app lets anything float: what is empty there lets clicks through.
     const sky = Math.max(0, Math.floor(e.props.floatRows / down) - GROUND)
-    const [columns, rows] = [(WIDE + room * MINI_WIDE) * across, (GROUND + sky) * down]
+    const rows = (GROUND + sky) * down
 
     return (
       <Box width={0} height={0}>
-        <Box position="absolute" anchor="above" right={3} bottom={0} width={columns} height={rows}>
-          <Client key={nameOf(take)} module="./stage.tsx" width={columns} height={rows} props={{ doing, closet: wears, room, sky }} />
+        <Box position="absolute" anchor="above" right={-maxColumns} bottom={0} width={floatColumns} height={rows}>
+          <Client key={nameOf(take)} module="./stage.tsx" width={floatColumns} height={rows} props={{ doing, closet: wears, reach, sky }} />
         </Box>
       </Box>
     )

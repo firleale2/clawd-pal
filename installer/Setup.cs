@@ -16,8 +16,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("clawd-pal setup")]
 [assembly: AssemblyProduct("clawd-pal")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 static class Setup
 {
@@ -184,7 +184,7 @@ sealed class Window : Form
     {
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "clawd-pal 1.0.0";
+        Text = "clawd-pal 1.1.0";
         ClientSize = new Size(440, 420);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;

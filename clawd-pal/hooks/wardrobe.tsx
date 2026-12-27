@@ -9,7 +9,7 @@ import type { Slot } from './look'
 import { drawPerson, REST } from './rig'
 
 /** His wardrobe, a pane beside the chat. What is picked there is worn in all sessions, and kept. */
-const NEW_CLOSET: Closet = { outfit: null, minis: 'mixed', size: 1, favourites: [] }
+const NEW_CLOSET: Closet = { outfit: null, minis: 'mixed', size: 1, favourites: [], spot: 0 }
 const closet = atom({ plugin: 'clawd-pal', key: 'closet' } as const, NEW_CLOSET)
 const tabs = atom({ plugin: 'clawd-pal', key: 'tab' } as const, 'sets' as Tab)
 const PANE = 'clawd-wardrobe'
@@ -17,13 +17,14 @@ const KEPT = 'closet'
 
 /** Whatever was saved, as far as it still makes sense. */
 export const closetFrom = (saved: unknown): Closet => {
-  const { outfit, minis, size, favourites } = Object(saved) as { [key: string]: unknown }
+  const { outfit, minis, size, favourites, spot } = Object(saved) as { [key: string]: unknown }
 
   return {
     outfit: outfit === null || typeof outfit !== 'object' ? null : lookFrom(outfit),
     minis: minis === 'match' || minis === 'none' ? minis : 'mixed',
     size: typeof size === 'number' && Number.isFinite(size) ? clamp(size, 0.75, 2) : 1,
     favourites: Array.isArray(favourites) ? favourites.slice(0, 12).map(lookFrom) : [],
+    spot: typeof spot === 'number' && Number.isFinite(spot) ? clamp(spot, 0, 1) : 0,
   }
 }
 export async function openWardrobe($: EngineInterface): Promise<void> {
@@ -41,6 +42,9 @@ async function change($: EngineInterface, how: (now: Closet) => Closet): Promise
   await update($, closet, now => (next = how(now)))
   if (next !== undefined) await $.store.set(KEPT, next)
 }
+
+/** He was put down somewhere else, and stays there from now on. */
+export async function settleAt($: EngineInterface, spot: number): Promise<void> { await change($, now => closetFrom({ ...now, spot })) }
 
 const same = (a: Outfit, b: Outfit): boolean => a.hat === b.hat && a.face === b.face && a.neck === b.neck
 const nameOf = (look: Outfit): string => {

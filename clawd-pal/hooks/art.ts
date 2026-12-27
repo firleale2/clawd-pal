@@ -30,9 +30,9 @@ const ground = (): Layer => ({ key: 'stage', x: 0, y: 0, parts: [] })
 export const pen: Pen = { layers: [], layer: ground(), wide: 1, cut: [], x: 0, y: 0, k: 1, lean: 0, foot: 0, tall: 1, left: 0, top: 0, right: WIDE, from: -1e4, to: 1e4 }
 
 /** How far up he can go is up to the window: `sky` pixels above the usual stage. */
-export const begin = (left: number, sky = 0): void => {
+export const begin = (left: number, sky = 0, right = WIDE): void => {
   const layer = ground()
-  Object.assign(pen, { layers: [layer], layer, wide: 1, cut: [], x: 0, y: 0, k: 1, lean: 0, foot: 0, tall: 1, left, right: WIDE, top: -sky, from: -1e4, to: 1e4 })
+  Object.assign(pen, { layers: [layer], layer, wide: 1, cut: [], x: 0, y: 0, k: 1, lean: 0, foot: 0, tall: 1, left, right, top: -sky, from: -1e4, to: 1e4 })
 }
 /** Draws something around another origin, always a whole pixel, so that what moves keeps its shape. Then puts the pen back. */
 export const at = (x: number, y: number, k: number, draw: () => void, lean = 0, foot = 0, tall = 1): void => {

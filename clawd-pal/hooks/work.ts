@@ -74,7 +74,7 @@ const reads: Scene['act'] = (a, s) => {
   a.back.push(() => at(104, GROUND + sunk(s), 1, () => pile(1 + (Math.floor(t / 130) % 5))))
   a.want.sit = 1; a.want.lookY = 2.5; a.want.lookX = -3 + ((t % 24) / 24) * 6; a.want.lean = wave(t, 120) * 1.5
   a.hand('both', 18, -11)
-  if (m > 78 && m < 90) a.hand('r', 10 - (m - 78) * 1.5, -20)
+  if (m > 78 && m < 90) a.hand('r', 10 - (m - 78) * 1.5, -14)
   const mood = Math.floor(t / 100) % 3
   if (m > 30 && m < 62) { if (mood === 1) { a.want.big = 1.8; a.mouth = 'oh'; a.want.lookX = 0 } if (mood === 2) { a.eyes = 'happy'; a.mouth = 'grin'; a.want.up = Math.abs(wave(t, 8)) * 1.5; a.want.blush = 0.6 } }
   a.held = () => book(t)

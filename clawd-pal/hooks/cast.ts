@@ -81,9 +81,11 @@ export class Actor implements Person {
   /** Walks there, a few pixels a frame. Answers whether he has arrived. */
   go(x: number, speed = 1.4): boolean {
     const by = x - this.x
-    const step = clamp(by, -speed * this.k, speed * this.k)
+    // The further he has to go, the more he hurries.
+    const fast = Math.min(14, Math.max(speed, (Math.abs(by) - 90) * 0.05))
+    const step = clamp(by, -fast * this.k, fast * this.k)
     this.x += step
-    this.want.step = this.pose.step + (Math.abs(step) / this.k) * 0.33
+    this.want.step = this.pose.step + Math.min(1.1, (Math.abs(step) / this.k) * 0.33)
     const isThere = Math.abs(by) < 1
     if (!isThere) { this.want.stride = 1; this.want.turn += Math.sign(by) * 5; this.want.lean += Math.sign(by) * speed; this.want.up += Math.abs(Math.sin(this.want.step)) * 1.6 }
 
@@ -99,6 +101,8 @@ export class Actor implements Person {
   }
   private was = { pose: this.pose, x: 0, sway: 0, hatUp: 0, hatTilt: 0, hatX: 0, hatY: 0, isNew: true }
   /** Keeps how things are, before they move on. */
+  /** What was so far to the right is now here: nothing moves on the screen. */
+  shift(by: number): void { this.x += by; this.lastX += by; this.hat.x += by; this.was.x += by; this.was.hatX += by }
   mark(): void { this.was = { pose: { ...this.pose }, x: this.x, sway: this.sway, hatUp: this.hatUp, hatTilt: this.hatTilt, hatX: this.hat.x, hatY: this.hat.y, isNew: false } }
   /** Draws him some of the way between the last step and this one, so that he moves as smoothly as the screen can show. */
   between(p: number, draw: () => void): void {

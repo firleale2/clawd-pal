@@ -15,7 +15,8 @@ export type Doing = {
 }
 export type Outfit = { hat?: string; face?: string; neck?: string }
 /** What was picked in the wardrobe. Without an `outfit` he dresses for the time of year. */
-export type Closet = { outfit: Outfit | null; minis: 'mixed' | 'match' | 'none'; size: number; favourites: readonly Outfit[] }
+/** `spot` is where along the message box he was put down: 0 at its right end, 1 at its left. */
+export type Closet = { outfit: Outfit | null; minis: 'mixed' | 'match' | 'none'; size: number; favourites: readonly Outfit[]; spot: number }
 export type Tab = 'sets' | 'hat' | 'face' | 'neck'
 
 declare module 'claude-code' {

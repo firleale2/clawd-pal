@@ -8,7 +8,7 @@ import { Stage } from './brain'
 const SPOT = { plugin: 'clawd-pal', component: 'BesidePrompt', requestId: 'beside', surface: 'desktop', props: { maxColumns: 8, floatRows: 40, floatColumns: 130, isWorking: false, view: {} } } as const
 const PANE = { plugin: 'clawd-pal', component: 'Pane', requestId: 'clawd-wardrobe', surface: 'desktop', props: { title: 'Wardrobe', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
 const IDLE: Doing = { act: 'idle', helpers: [], cut: [], shell: 'none', news: [], mood: 0 }
-const CLOSET: Closet = { outfit: { hat: 'crown' }, minis: 'mixed', size: 1, favourites: [] }
+const CLOSET: Closet = { outfit: { hat: 'crown' }, minis: 'mixed', size: 1, favourites: [], spot: 0 }
 const ACTS = ['idle', 'ponder', 'think', 'command', 'code', 'read', 'search', 'web', 'reply', 'team', 'compact', 'stuck', 'spent', 'asks', 'pause'] as const
 
 for (const act of ACTS)
@@ -37,7 +37,7 @@ test('a right-click on him opens the wardrobe, and what is picked there is kept'
   await pane.press({ key: 'set-Wizard' })
   await pane.press({ key: 'keep' })
   await pane.press({ key: 'size-Big' })
-  expect(kept.at(-1)).toEqual({ outfit: { hat: 'wizard', face: 'glasses', neck: 'cape' }, minis: 'mixed', size: 1.5, favourites: [{ hat: 'wizard', face: 'glasses', neck: 'cape' }] })
+  expect(kept.at(-1)).toEqual({ outfit: { hat: 'wizard', face: 'glasses', neck: 'cape' }, minis: 'mixed', size: 1.5, favourites: [{ hat: 'wizard', face: 'glasses', neck: 'cape' }], spot: 0 })
   await pane.unmount()
 })
 
@@ -87,6 +87,33 @@ test('he can be lifted to the top of the chat, and floats back down', () => {
   expect(s.him.pose.up).toBeGreaterThan(200)
   for (let i = 0; i < 260; i++) s.tick()
   expect(Math.abs(s.him.pose.up)).toBeLessThan(12)
+})
+const CHAT = { left: -900, right: 220, boxLeft: -800, boxRight: 146, words: 200 }
+test('he lives wherever in the chat he is put down, and only ever on the message box', () => {
+  for (const [to, up] of [[-300, 30], [-300, 300], [-890, 200], [210, 200], [-700, 5], [100, 60]] as const) {
+    const s = new Stage(); const kept: number[] = []
+    s.onSpot = spot => kept.push(spot); s.fits(CHAT); s.sky = 400; s.hear({ ...IDLE, act: 'team', helpers: [0, 1, 2] }, CLOSET, 0)
+    for (let i = 0; i < 130; i++) s.tick()
+    const at = (): number => s.him.x + s.base
+    s.touch({ type: 'down', x: s.him.x, y: GROUND - 16, button: 'left' })
+    const from = s.him.x
+    for (let i = 1; i <= 40; i++) { s.touch({ type: 'move', x: from + ((to - from) * i) / 40, y: GROUND - 16 - (up * i) / 40 }); s.tick() }
+    for (let i = 0; i < 10; i++) s.tick()
+    expect(Math.abs(at() - Math.max(-862, Math.min(182, to)))).toBeLessThan(3)
+    s.touch({ type: 'up', x: to, y: GROUND - 16 - up })
+    let before = at()
+    for (let i = 0; i < 300; i++) { s.tick(); expect(Math.abs(at() - before)).toBeLessThan(60); before = at() }
+    expect(kept).toHaveLength(1)
+    const wanted = Math.max(-788 + 64, Math.min(64, to))
+    expect(Math.abs(s.base + 64 - wanted)).toBeLessThan(45)
+    expect(at()).toBeGreaterThan(-800); expect(at()).toBeLessThan(146)
+    expect(s.minis).toHaveLength(3)
+    for (const { a } of s.minis) { expect(a.x + s.base).toBeGreaterThan(-800); expect(a.x + s.base).toBeLessThan(146); expect(Math.abs(a.x - a.home)).toBeLessThan(16) }
+    // The same place again, in another session, and a new width of the chat keeps him on the box.
+    const other = new Stage(); other.fits(CHAT); other.hear(IDLE, { ...CLOSET, spot: kept[0] ?? 0 }, 0)
+    expect(other.base).toBe(s.base)
+    other.fits({ ...CHAT, left: -400, boxLeft: -300 }); expect(other.base).toBeGreaterThan(-300)
+  }
 })
 test('he knows his tools, and a kind word when he hears one', () => {
   expect(['Bash', 'Edit', 'Read', 'Grep', 'WebSearch', 'Task', 'mcp__x__list_things', 'mcp__x__search'].map(actForTool)).toEqual(['command', 'code', 'read', 'search', 'web', 'team', 'read', 'search'])

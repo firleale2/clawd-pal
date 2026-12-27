@@ -48,20 +48,24 @@ const leg = (x: number, i: number, p: Pose): void => {
 }
 
 /** An arm that stretches from his side to wherever its hand is. In front of him it is a little darker, or it would be lost. */
-const arm = (side: -1 | 1, hx: number, hy: number, mid: number, wide: number, isFront: boolean): void => {
+const arm = (side: -1 | 1, x: number, hy: number, mid: number, wide: number, isFront: boolean): void => {
   const sy = mid + 4.5
+  // In front of him each hand keeps to its own side, or its sleeve would run right across him.
+  const own = side * x
+  const hx = isFront && own < 9 ? side * (9 - (9 - own) * 0.2) : x
   if (isFront) {
-    // Out at his side, up or down to where the hand is, and in from there.
-    const out = side * (wide / 2 + 1)
+    // A sleeve no thicker than it has to be, from his side to a small paw.
+    const out = side * (wide / 2 - 1)
     const [from, to] = [Math.min(sy, hy), Math.max(sy, hy)]
-    if (to - from > 4) { box(out - 3, from - 3, 6, to - from + 6, C.clay); box(out + (side > 0 ? 2 : -3), from - 2, 1, to - from + 4, side > 0 ? C.shade : C.light) }
-    const [l, r] = side > 0 ? [hx - 3.5, out + 3] : [out - 3, hx + 3.5]
-    box(l, hy - 3, r - l, 6, C.arm); box(l, hy + 2, r - l, 1.5, C.deep); box(l + 1, hy - 3, r - l - 2, 1, C.light); box(side > 0 ? l : r - 1, hy - 2, 1, 5, C.deep)
+    if (to - from > 4) box(out - 2, from - 2, 4, to - from + 4, C.arm)
+    const [l, r] = side > 0 ? [hx, out + 2] : [out - 2, hx]
+    if (r > l) { box(l, hy - 2, r - l, 4, C.arm); box(l, hy + 1, r - l, 1, C.deep) }
+    box(hx - 2.5, hy - 3, 5, 6, C.arm); box(hx - 2.5, hy + 2, 5, 1, C.deep); box(hx - 1.5, hy - 3, 3, 1, C.light); box(side > 0 ? hx - 2.5 : hx + 1.5, hy - 2, 1, 5, C.deep)
     return
   }
-  if (Math.hypot(hx - side * 24, hy - sy) > 3.5) limb(side * (wide / 2 + 1), sy, hx, hy, 6, C.clay, C.shade)
-  box(hx - 4, hy - 4, 8, 8, C.clay); box(hx - 4, hy + 2.5, 8, 1.5, C.shade); box(hx - 4, hy - 4, 8, 1, C.light)
-  if (side > 0) box(hx + 3, hy - 3, 1, 6, C.shade)
+  if (Math.hypot(hx - side * 24, hy - sy) > 3.5) limb(side * (wide / 2 + 1), sy, hx, hy, 5, C.clay, C.shade)
+  box(hx - 3.5, hy - 3.5, 7, 7, C.clay); box(hx - 3.5, hy + 2.5, 7, 1, C.shade); box(hx - 3.5, hy - 3.5, 7, 1, C.light)
+  if (side > 0) box(hx + 2.5, hy - 2.5, 1, 5, C.shade)
 }
 
 const eye = (x: number, y: number, side: -1 | 1, kind: Eyes, p: Pose, t: number): void => {
