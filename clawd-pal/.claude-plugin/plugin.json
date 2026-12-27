@@ -1,0 +1,7 @@
+{
+  "name": "clawd-pal",
+  "version": "1.0.0",
+  "description": "An HD pixel-art Clawd on the message box who acts out what Claude is doing, likes being petted, and wants his hat back.",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,5 @@
+{
+  "name": "clawd-pal",
+  "owner": { "name": "firleale2" },
+  "plugins": [{ "name": "clawd-pal", "source": "./clawd-pal", "description": "An HD pixel-art Clawd on the Claude desktop app's message box who acts out what Claude is doing." }]
+}
